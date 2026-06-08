@@ -1,0 +1,68 @@
+import pandas as pd
+import numpy as np
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
+
+np.random.seed(42)
+n_customers = 10000
+
+data = {
+    'CustomerID': range(1, n_customers + 1),
+    'Recency': np.random.randint(1, 365, n_customers),           
+    'Frequency': np.random.randint(1, 50, n_customers),
+    'Monetary': np.random.lognormal(mean=7, sigma=1.2, size=n_customers).astype(int),
+    'Predicted_LTV': np.random.lognormal(mean=8.5, sigma=1.1, size=n_customers).astype(int)
+}
+
+df = pd.DataFrame(data)
+
+rfm_features = df[['Recency', 'Frequency', 'Monetary']].copy()
+
+scaler = StandardScaler()
+rfm_scaled = scaler.fit_transform(rfm_features)
+
+kmeans = KMeans(n_clusters=5, random_state=42, n_init=10)
+df['Cluster'] = kmeans.fit_predict(rfm_scaled)
+
+segment_names = {
+    0: 'Лояльний преміум',
+    1: 'Активний',
+    2: 'Спеціальний',
+    3: 'У спокої',
+    4: 'Відтоку (Churn Risk)'
+}
+
+df['Segment'] = df['Cluster'].map(segment_names)
+
+table_31 = df.groupby('Segment').agg({
+    'CustomerID': 'count',
+    'Predicted_LTV': 'mean',
+    'Recency': 'mean'
+}).round(0)
+
+table_31.columns = ['Кількість', 'Середній LTV (грн)', 'Середній Recency (дні)']
+table_31 = table_31.reset_index()
+
+table_31['Частка (%)'] = (table_31['Кількість'] / table_31['Кількість'].sum() * 100).round(2)
+
+recommendations = {
+    'Лояльний преміум': 'Персоналізовані знижки 15% на аксесуари',
+    'Активний': 'Email з трендами та рекомендаціями',
+    'Спеціальний': 'Прямі пропозиції (регіональні)',
+    'У спокої': 'Win-back кампанія 20% знижки',
+    'Відтоку (Churn Risk)': 'Проактивне утримання'
+}
+
+table_31['Рекомендації'] = table_31['Segment'].map(recommendations)
+
+table_31 = table_31[['Segment', 'Кількість', 'Середній LTV (грн)', 
+                     'Середній Recency (дні)', 'Частка (%)', 'Рекомендації']]
+
+print("Таблиця 3.1. Приклад розподілу клієнтів по сегментах (на основі 10 000 записів)")
+print("=" * 110)
+print(table_31.to_string(index=False))
+
+table_31.to_csv('table_3_1.csv', index=False, encoding='utf-8-sig')
+table_31.to_excel('table_3_1.xlsx', index=False)
+
+print("\nТаблиця збережена у файли: table_3_1.csv та table_3_1.xlsx")
